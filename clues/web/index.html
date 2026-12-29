@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Georgian word tools</title>
+<style>
+:root { color-scheme: light dark; --bg:#f4f6f5; --panel:#fff; --ink:#17211d; --dim:#5b6963; --line:#d5dcd8; --accent:#0b6b50; --on:#fff; --mark:#c9efdc; --markink:#07402f; --bad:#a8321f; }
+@media (prefers-color-scheme: dark) { :root { --bg:#111715; --panel:#1a2220; --ink:#e6eeea; --dim:#9aaaa3; --line:#303c38; --accent:#5fd0a5; --on:#0b1f18; --mark:#1d5a45; --markink:#d6ffee; --bad:#ff9c8a; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui, "Noto Sans Georgian", sans-serif; }
+main { max-width:860px; margin:0 auto; padding:32px 16px 64px; }
+h1 { font-size:1.5rem; margin:0 0 20px; }
+[role=tablist] { display:flex; flex-wrap:wrap; gap:4px; border-bottom:1px solid var(--line); }
+[role=tab] { background:none; border:0; border-bottom:3px solid transparent; color:var(--dim); font:inherit; padding:10px 14px; cursor:pointer; }
+[role=tab][aria-selected=true] { color:var(--ink); border-color:var(--accent); font-weight:600; }
+#help { color:var(--dim); margin:16px 0; }
+.row { display:flex; gap:8px; }
+input[type=text] { flex:1; min-width:0; font:inherit; font-size:1.2rem; padding:10px 14px; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:8px; }
+#go { font:inherit; font-weight:600; padding:10px 22px; border:0; border-radius:8px; background:var(--accent); color:var(--on); cursor:pointer; }
+#go:disabled { opacity:.6; }
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.opts { display:flex; flex-wrap:wrap; gap:8px 20px; margin-top:12px; }
+.opts:empty { display:none; }
+select { font:inherit; }
+#bar { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; margin:24px 0 8px; min-height:1.5em; }
+#status.bad { color:var(--bad); }
+a { color:var(--accent); }
+ol { list-style:none; margin:0; padding:0; background:var(--panel); border:1px solid var(--line); border-radius:8px; }
+ol:empty { display:none; }
+li { padding:8px 14px; font-size:1.1rem; overflow-wrap:anywhere; }
+li + li { border-top:1px solid var(--line); }
+#settings-tab { margin-left:auto; }
+#files label { display:flex; gap:12px; align-items:baseline; cursor:pointer; }
+#files .count { margin-left:auto; color:var(--dim); font-size:.95rem; }
+#files .bad { color:var(--bad); font-size:.95rem; }
+[hidden] { display:none !important; }
+mark { background:var(--mark); color:var(--markink); border-radius:3px; font-weight:600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Georgian word tools</h1>
+  <div role="tablist" aria-label="Tool"></div>
+  <p id="help"></p>
+  <form id="form">
+    <div class="row">
+      <input type="text" id="text" name="text" aria-label="Text" autocomplete="off" spellcheck="false" autofocus>
+      <button id="go">Find</button>
+    </div>
+    <div class="opts" id="opts"></div>
+  </form>
+  <div id="bar"><span id="status" role="status"></span><a id="download" hidden>Download all</a></div>
+  <ol id="list"></ol>
+  <ol id="files" hidden></ol>
+</main>
+<script>
+// Tabs and options come from /api/tools, so a new tool needs no change here.
+const $ = id => document.getElementById(id);
+const tabs = document.querySelector("[role=tablist]");
+let tool, latest = 0;
+
+function say(text, bad) {
+  $("status").textContent = text;
+  $("status").className = bad ? "bad" : "";
+}
+function clear() {
+  latest++;
+  $("list").replaceChildren();
+  say("");
+  $("download").hidden = true;
+  $("go").disabled = false;
+}
+function control(o) {
+  const label = document.createElement("label");
+  if (!o.number) {
+    const box = Object.assign(document.createElement("input"), { type: "checkbox", name: o.name, value: "1" });
+    label.append(box, " " + o.label);
+    return label;
+  }
+  const select = Object.assign(document.createElement("select"), { name: o.name });
+  if (o.default === null) select.add(new Option("any", ""));
+  for (let n = o.min; n <= o.max; n++) select.add(new Option(n, n, n === o.default, n === o.default));
+  label.append(o.label + ": ", select);
+  return label;
+}
+function show(tab, settings) {
+  for (const b of tabs.children) b.setAttribute("aria-selected", b === tab);
+  $("form").hidden = settings;
+  $("files").hidden = !settings;
+  clear();
+}
+function pick(t, tab) {
+  tool = t;
+  show(tab, false);
+  $("help").textContent = t.help;
+  $("text").placeholder = t.example;
+  $("go").textContent = t.saves ? "Find" : "Decode";
+  $("opts").replaceChildren(...t.options.map(control));
+  $("text").focus();
+}
+function row(line) {
+  const li = document.createElement("li");
+  for (const part of line.split(/(\[[^\]]*\])/)) {
+    if (part.startsWith("[")) {
+      const m = document.createElement("mark");
+      m.textContent = part.slice(1, -1);
+      li.append(m);
+    } else li.append(part);
+  }
+  return li;
+}
+function explain(err) {
+  return err instanceof TypeError ? "Can't reach the server. Is it still running?" : err.message;
+}
+async function run(e) {
+  e.preventDefault();
+  clear();
+  const me = latest, used = tool;
+  const q = new URLSearchParams(new FormData($("form")));
+  q.set("tool", used.name);
+  say("Searching…");
+  $("go").disabled = true;
+  try {
+    const res = await fetch("/api/search?" + q);
+    const data = await res.json();
+    if (me !== latest) return;
+    if (!res.ok) throw new Error(data.error);
+    $("list").replaceChildren(...data.lines.map(row));
+    if (!used.saves) return say("Hidden text:");
+    if (!data.shown) return say("Nothing found.");
+    say(`${data.total} found` + (data.note ? `, ${data.note}` : "") +
+      (data.more ? `. Showing ${data.shown}${data.sampled ? " at random" : ""}.` : ""));
+    $("download").textContent = data.all ? "Download all" : `Download first ${data.download.toLocaleString("en-US")}`;
+    $("download").href = "/download?" + q;
+    $("download").hidden = false;
+  } catch (err) {
+    if (me === latest) say(explain(err), true);
+  } finally {
+    if (me === latest) $("go").disabled = false;
+  }
+}
+function fileRow(f) {
+  const li = document.createElement("li"), label = document.createElement("label");
+  const box = Object.assign(document.createElement("input"), { type: "checkbox", value: f.name, checked: f.included && !f.error, disabled: !!f.error });
+  const info = document.createElement("span");
+  info.className = f.error ? "bad" : "count";
+  info.textContent = f.error || `${f.words.toLocaleString("en-US")} words`;
+  label.append(box, f.name, info);
+  li.append(label);
+  return li;
+}
+async function files(change) {
+  const me = ++latest;
+  try {
+    const res = await fetch("/api/files", change && {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change),
+    });
+    const data = await res.json();
+    if (me !== latest) return;
+    if (!res.ok) throw new Error(data.error);
+    if (!change) $("files").replaceChildren(...data.files.map(fileRow));
+    say(!data.files.length ? "There are no .txt files in the data folder." :
+      (change ? "Saved. " : "") + `Searches use ${data.total.toLocaleString("en-US")} different words.`);
+  } catch (err) {
+    if (me === latest) say(explain(err), true);
+  }
+}
+function openSettings(tab) {
+  show(tab, true);
+  $("help").textContent = "Choose which word files the tools search. Put .txt files with one word per line in the data folder, then open this page again.";
+  $("files").replaceChildren();
+  files();
+}
+$("files").onchange = () =>
+  // Unreadable files stay on, so they work as soon as they are fixed.
+  files({ included: [...$("files").querySelectorAll("input")].filter(b => b.checked || b.disabled).map(b => b.value) });
+
+function addTab(title, open) {
+  const b = Object.assign(document.createElement("button"), { textContent: title });
+  b.setAttribute("role", "tab");
+  b.onclick = () => open(b);
+  tabs.append(b);
+  return b;
+}
+async function start() {
+  try {
+    const tools = await (await fetch("/api/tools")).json();
+    for (const t of tools) addTab(t.title, tab => pick(t, tab));
+    addTab("Settings", openSettings).id = "settings-tab";
+    $("form").onsubmit = run;
+    tabs.firstChild.click();
+  } catch (err) { say(explain(err), true); }
+}
+start();
+</script>
+</body>
+</html>
