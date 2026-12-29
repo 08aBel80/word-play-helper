@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Georgian word tools</title>
+<link rel="stylesheet" href="src/style.css">
+<script type="module" src="src/app.js"></script>
+</head>
+<body>
+<main>
+  <h1>Georgian word tools</h1>
+  <div role="tablist" aria-label="Tool"></div>
+  <p id="help"></p>
+  <form id="form">
+    <div class="row">
+      <input type="text" id="text" name="text" aria-label="Text" autocomplete="off" spellcheck="false" autofocus>
+      <button id="go">Find</button>
+    </div>
+    <div class="opts" id="opts"></div>
+  </form>
+  <div id="bar"><span id="status" role="status"></span><button id="download" type="button" hidden></button></div>
+  <ol id="list"></ol>
+  <ol id="files" hidden></ol>
+</main>
+</body>
+</html>
