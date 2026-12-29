@@ -19,8 +19,8 @@ build step, no dependencies. The web page is the only interface to the tools.
     src/lexicon.js         turns word files into one sorted word list
     src/tools/*.js         one file per clue mechanism, listed in index.js
     data/*.txt             word files, one word per line, UTF-8; more get added
-    data/files.json        list of the word files, made by scripts/serve.py
-    scripts/               Python helpers, not part of the site
+    data/files.json        list of the word files; must match the folder
+    scripts/               Python helpers, kept out of git; may be missing
     tests/                 tiny word lists with answers you can check by eye
 
 Tools use only `core.js`: they never touch the page or load files. `app.js` and

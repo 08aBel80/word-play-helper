@@ -38,7 +38,7 @@ test("word files are combined, and a bad one does no harm", async () => {
   assert.match(list[1].error, /UTF-8/);
 });
 
-test("data/files.json is up to date (python3 scripts/serve.py --list-only)", () => {
+test("data/files.json lists every word file", () => {
   const data = new URL("../data/", import.meta.url);
   const names = readdirSync(data).filter(n => n.endsWith(".txt") && !n.startsWith("."));
   assert.deepEqual(JSON.parse(readFileSync(new URL("files.json", data), "utf8")).sort(), names.sort());
